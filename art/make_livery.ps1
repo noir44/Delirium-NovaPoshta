@@ -20,7 +20,7 @@ $layouts = @{
     stepvan = @( @(30, 56, 150, $true), @(30, 185, 150, $false), @(418, 211, 64, $false) )
     # two sides (bottom strip mirrored, like vanilla LectroMax): between the
     # chrome strip (y~38) and the top of the rear wheel arch (y~78 at x~165-215)
-    van     = @( @(108, 59, 78, $false), @(108, 159, 78, $true) )
+    van     = @( @(92, 56, 122, $false), @(92, 156, 122, $true) )
 }
 $S = 2
 $N = 512 * $S
