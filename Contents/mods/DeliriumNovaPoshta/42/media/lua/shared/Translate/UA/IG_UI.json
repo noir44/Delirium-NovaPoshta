@@ -1,6 +1,7 @@
 {
     "IGUI_VehicleNameStepVan_NovaPoshta": "Фургон Chevalier «Delirium Express»",
     "IGUI_VehicleNameVan_NovaPoshta": "Franklin Valuline «Delirium Express»",
+    "IGUI_VehicleNameVan_NovaPoshtaCoffin": "Катафалк Franklin Valuline «Delirium Express»",
     "IGUI_DelNP_SealTitle": "Транспортна накладна",
     "IGUI_DelNP_Field_no": "Номер:",
     "IGUI_DelNP_Field_branch": "Пункт отримання (№ відділення або адреса):",
