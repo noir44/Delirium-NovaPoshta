@@ -4,8 +4,8 @@ Project Zomboid Build 42 mod: Delirium Express, the server's own delivery servic
 
 Logo: `art/delirium_express_logo.png`; the box mark cut out of it — `art/delirium_express_box.png`.
 
-- Vehicle scripts: `Base.StepVan_NovaPoshta` and `Base.Van_NovaPoshta` — copies of the vanilla `StepVan` and `Van` with their own skin; `Base.Van_NovaPoshtaCoffin` — a black-only Van (hearse) with the coffin logo.
-- Textures: `media/textures/Vehicles/vehicle_stepvanshell_novaposhta_{white,black}.png`, `vehicle_vanshell_novaposhta_{white,black,coffin}.png` (1024×1024, vanilla UV layout), built by `art/make_livery.ps1`.
+- Vehicle scripts: `Base.StepVan_NovaPoshta` and `Base.Van_NovaPoshta` — copies of the vanilla `StepVan` and `Van` with their own skin; `Base.Van_NovaPoshtaCoffin` — a black-only Van (hearse) with the coffin logo; `Base.Van_NovaPoshtaSlogan` — the same with the slogan logo.
+- Textures: `media/textures/Vehicles/vehicle_stepvanshell_novaposhta_{white,black}.png`, `vehicle_vanshell_novaposhta_{white,black,coffin,slogan}.png` (1024×1024, vanilla UV layout), built by `art/make_livery.ps1`.
 - Two skins each, white and black (models `Vehicle_StepVan_NoRandom` / `Vehicles_Van_NoRandom`, fully opaque texture); the skin is picked at random on spawn, admins switch it with *Next skin*. The body detail hidden under the vanilla paint mask is kept as shading (`make_livery.ps1 -paint`).
 - Not added to any vehicle spawn zone: spawn it through the admin vehicle menu.
 

@@ -21,6 +21,8 @@ $layouts = @{
     # two sides (bottom strip mirrored, like vanilla LectroMax): between the
     # chrome strip (y~38) and the top of the rear wheel arch (y~78 at x~165-215)
     van     = @( @(92, 56, 122, $false), @(92, 156, 122, $true) )
+    # same spot for a taller logo (the slogan line): narrower so it stays above the arch
+    vantall = @( @(100, 58, 106, $false), @(100, 158, 106, $true) )
 }
 $S = 2
 $N = 512 * $S
