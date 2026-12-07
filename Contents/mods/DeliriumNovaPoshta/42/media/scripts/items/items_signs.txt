@@ -20,7 +20,7 @@ module DelNP
 
 	item Mov_SignWordLeft
 	{
-		DisplayName = Delirium Express Sign (logo, left half),
+		DisplayName = Delirium Express Sign (logo - left half),
 		DisplayCategory = Furniture,
 		ItemType = base:moveable,
 		Icon = default,
@@ -30,7 +30,7 @@ module DelNP
 
 	item Mov_SignWordRight
 	{
-		DisplayName = Delirium Express Sign (logo, right half),
+		DisplayName = Delirium Express Sign (logo - right half),
 		DisplayCategory = Furniture,
 		ItemType = base:moveable,
 		Icon = default,
