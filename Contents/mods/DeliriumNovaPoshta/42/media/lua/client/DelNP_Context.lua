@@ -8,15 +8,14 @@ if isServer() then return end
 
 require "ISUI/ISTextBox"
 require "DelNP_Shared"
+require "DelNP_Places"
 require "DelNP_WaybillUI"
 
 local FONT_HGT_SMALL = getTextManager():getFontHeight(UIFont.Small)
 local PAD = 10
 
 --[[
-The sealing form: vanilla ISTextBox with one entry per typed input (branch,
-recipient). Its own entry is the first input, the second is an extra
-ISTextEntryBox. Above them, read-only, what the server will fill in itself:
+Two route selectors and the original recipient entry. Read-only above them:
 the number, the sender (this login) and today's date.
 
 Callback contract as in Delirium License: (target, button, param1..param4),
@@ -45,19 +44,14 @@ function DelNPSealBox:initialise()
 	y = y + PAD
 
 	self.rows = {}
-	for i, id in ipairs(DelNP.inputOrder) do
+	for _, id in ipairs(DelNP.inputOrder) do
 		local labelY = y
 		y = y + FONT_HGT_SMALL + 2
 		local entry = self.entry
-		if i == 1 then
+		if id == "recipient" then
 			entry:setY(y)
 		else
-			entry = ISTextEntryBox:new("", self.entry:getX(), y, self.entry:getWidth(), entryH)
-			entry.font = UIFont.Medium
-			entry:initialise()
-			entry:instantiate()
-			entry:setClearButton(true)
-			self:addChild(entry)
+			entry = DelNP.placeBox(self, self.entry:getX(), y, self.entry:getWidth(), entryH)
 		end
 		if DelNP.inputs[id].numeric then entry:setOnlyNumbers(true) end
 		table.insert(self.rows, { id = id, entry = entry, labelY = labelY })
@@ -82,10 +76,15 @@ function DelNPSealBox:prerender()
 	end
 end
 
+local function rowValue(row)
+	if row.id == "recipient" then return row.entry:getInternalText() end
+	return DelNP.selectedPlace(row.entry) or ""
+end
+
 function DelNPSealBox:updateButtons()
 	ISTextBox.updateButtons(self)
 	for _, row in ipairs(self.rows) do
-		local text = row.entry:getInternalText()
+		local text = rowValue(row)
 		local max = DelNP.inputs[row.id].max
 		if string.trim(text) == "" then
 			self.yes:setEnable(false)
@@ -101,19 +100,22 @@ local function onSealClick(target, button, player, item)
 	if button.internal ~= "OK" then return end
 	local values = {}
 	for _, row in ipairs(button.parent.rows) do
-		local v = DelNP.sanitiseInput(row.id, row.entry:getText())
+		local v = DelNP.sanitiseInput(row.id, rowValue(row))
 		if not v then return end
 		values[row.id] = v
 	end
 	sendClientCommand(player, "DelNP", "seal", { id = item:getID(), values = values })
 end
 
+local pendingSeal
 local function onSeal(item, playerNum)
 	local player = getSpecificPlayer(playerNum)
 	if not player then return end
 	local modal = DelNPSealBox:new(0, 0, 380, 200, getText("IGUI_DelNP_SealTitle"), "",
 		nil, onSealClick, playerNum, player, item)
 	modal:initialise()
+	pendingSeal = modal
+	sendClientCommand(player, "DelNP", "places", {})
 	modal:addToUIManager()
 	if JoypadState.players[playerNum + 1] then setJoypadFocus(playerNum, modal) end
 end
@@ -184,7 +186,12 @@ end
 Events.OnServerCommand.Add(function(module, command, args)
 	if module ~= "DelNP" then return end
 	local player = getPlayer()
-	if command == "sealed" then
+	if command == "places" and pendingSeal and args then
+		for _, row in ipairs(pendingSeal.rows) do
+			if row.id ~= "recipient" then DelNP.fillPlaces(row.entry, args.list) end
+		end
+		pendingSeal = nil
+	elseif command == "sealed" then
 		local item = findOwnItem(args and args.id)
 		if item then
 			DelNP.refreshName(item)

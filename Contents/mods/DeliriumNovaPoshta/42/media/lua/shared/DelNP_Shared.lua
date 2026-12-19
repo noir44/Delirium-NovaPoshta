@@ -17,9 +17,10 @@ DelNP.BOXES = {
 }
 
 -- What the sealer types: where the parcel is sent from (origin), where it
--- goes (branch) and the recipient's login. Origin and branch are a branch
--- number or, for a courier pickup or an address delivery, an address in words
--- (DelNP.isBranchNo tells them apart). The waybill number, the sender (login)
+-- goes (branch) and the recipient's login. Origin and branch are picked from
+-- the server's list (DelNP_Office places()): a branch number or "@<owner>" of
+-- a safehouse. Old waybills may still carry an address in words
+-- (DelNP.isBranchNo tells a number apart). The waybill number, the sender (login)
 -- and the date are never typed: the server fills them in.
 DelNP.PLACE_MAX = 60
 DelNP.inputs = {

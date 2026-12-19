@@ -178,12 +178,6 @@ function DelNP.editField(no, fieldId, value, by)
 	return true
 end
 
--- Branch rules live in server/DelNP_Office.lua; without branches anything goes.
-local function branchKnown(num)
-	if DelNP.hasBranches and DelNP.hasBranches() then return DelNP.branchExists(num) end
-	return true
-end
-DelNP.branchKnown = branchKnown
 
 -- What a client gets to draw a waybill or a status card.
 function DelNP.waybillView(wb)
@@ -247,9 +241,9 @@ local function onSeal(player, args)
 		end
 		values[id] = v
 	end
+	local valid = DelNP.validPlaces()
 	for _, id in ipairs({ "origin", "branch" }) do
-		if DelNP.isBranchNo(values[id]) and not branchKnown(values[id]) then
-			print("DelNP: seal refused, no branch " .. values[id] .. " (" .. id .. ") from " .. who(player))
+		if sent[id] ~= values[id] or not valid[values[id]] then
 			tell(player, "IGUI_DelNP_Msg_NoBranch")
 			return
 		end
@@ -341,7 +335,9 @@ Events.OnServerStarted.Add(load)
 
 Events.OnClientCommand.Add(function(module, command, player, args)
 	if module ~= MODULE or not player then return end
-	if command == "seal" then onSeal(player, args)
+	if command == "places" then
+		sendServerCommand(player, MODULE, "places", { list = DelNP.publicPlaces() })
+	elseif command == "seal" then onSeal(player, args)
 	elseif command == "open" then onOpen(player, args)
 	elseif command == "view" then onView(player, args)
 	elseif command == "sync" then onSync(player, args) end

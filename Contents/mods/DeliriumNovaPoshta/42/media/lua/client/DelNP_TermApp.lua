@@ -11,6 +11,7 @@ player cannot use. Without the terminal mod this file registers nothing.
 if isServer() then return end
 
 require "DelNP_Shared"
+require "DelNP_Places"
 require "ISUI/ISScrollingListBox"
 
 local U -- DelTerm_UI, set at registration
@@ -76,6 +77,12 @@ function NP.home(win)
 	if r.isAdmin or (r.works and #r.works > 0) then
 		item(T("Menu_Branches"), function(s) NP.branches(s) end)
 		item(T("Menu_Desk"), function(s) NP.desk(s) end)
+		item(T("Locations"), function(s)
+			local width, height = page(s, "NP_LOCATIONS", T("Locations"), NP.home)
+			s.npText = U.textPanel(s, 10, 30, width - 20, height - 70)
+			reading(s)
+			send(s, "T_Locations")
+		end)
 	end
 	item(T("Menu_Prices"), function(s) NP.prices(s) end)
 
@@ -107,16 +114,16 @@ function NP.requests(win)
 	local y = h - 160
 	U.label(win, 10, y + 4, T("Req_Branch"))
 	local lw = getTextManager():MeasureStringX(U.THEME.font, T("Req_Branch")) + 16
-	win.npBranch = U.entry(win, 10 + lw, y, 70, "№", 5)
-	win.npBranch:setOnlyNumbers(true)
-	win.npAddress = U.entry(win, 20 + lw + 70, y, w - 30 - lw - 70, T("Req_Address"), 80)
+	local branchW = math.floor((w - lw - 30) * 0.4)
+	win.npBranch = DelNP.placeBox(win.mainPanel, 10 + lw, y, branchW, 24, true)
+	win.npAddress = DelNP.placeBox(win.mainPanel, 20 + lw + branchW, y, w - 30 - lw - branchW, 24)
 	y = y + 32
 	local tSend = T("Btn_Send")
 	local wS = U.BtnW(tSend, 110)
 	win.npComment = U.entry(win, 10, y, w - 30 - wS, T("Req_Comment"), 160)
 	U.button(win, w - 10 - wS, y, wS, tSend, function(s)
-		local address = trim(s.npAddress:getInternalText())
-		local branch = trim(s.npBranch:getInternalText())
+		local address = DelNP.selectedPlace(s.npAddress) or ""
+		local branch = DelNP.selectedPlace(s.npBranch) or ""
 		if branch == "" or address == "" then return status(s, T("Err_ReqFields"), false) end
 		send(s, "T_ReqCreate", { branch = branch, address = address, comment = s.npComment:getInternalText() })
 	end)
@@ -156,9 +163,8 @@ function NP.renderRequests(win, args)
 		if #(args.all or {}) == 0 then txt = txt .. " <RGB:0.6,0.6,0.6> " .. T("Req_None") .. " <LINE> " end
 		for _, r in ipairs(args.all or {}) do txt = txt .. requestLine(r, true) end
 	end
-	local names = {}
-	for _, b in ipairs(args.branches or {}) do table.insert(names, b.num .. " - " .. U.RichSafe(b.name)) end
-	txt = txt .. " <LINE> <RGB:0.6,0.6,0.6> " .. T("Req_Branches", #names > 0 and table.concat(names, "; ") or T("Branch_None")) .. " <LINE> "
+	DelNP.fillPlaces(win.npBranch, args.branches)
+	DelNP.fillPlaces(win.npAddress, args.branches, nil, T("Req_Address"))
 	win.npText.text = txt; win.npText:paginate()
 	win.npReqId:setVisible(args.isStaff == true); win.npReqCloseBtn:setVisible(args.isStaff == true)
 	doneReading(win)
@@ -383,10 +389,12 @@ function NP.branches(win)
 	win.npBNum = U.entry(win, 10, y, 70, "№", 5)
 	win.npBNum:setOnlyNumbers(true)
 	local free = w - 10 - 80 - 10 - wS - 10 - wD - 10
+	win.npXY = U.entry(win, 90, y + 32, 180, "X Y", 15)
 	win.npBName = U.entry(win, 90, y, math.floor(free * 0.6), T("Branch_Name"), 40)
 	win.npBDir = U.entry(win, 100 + math.floor(free * 0.6), y, free - math.floor(free * 0.6) - 10, T("Branch_Director"), 40)
 	local bSave = U.button(win, w - 20 - wS - wD, y, wS, tSave, function(s)
-		send(s, "T_BranchSave", { num = trim(s.npBNum:getInternalText()), name = s.npBName:getInternalText(), director = s.npBDir:getInternalText() })
+		send(s, "T_BranchSave", { num = trim(s.npBNum:getInternalText()), name = s.npBName:getInternalText(),
+			director = s.npBDir:getInternalText(), xy = s.npXY:getInternalText() })
 	end)
 	win.npBDelBtn = U.button(win, w - 10 - wD, y, wD, tDel, function(s)
 		local num = trim(s.npBNum:getInternalText())
@@ -401,10 +409,10 @@ function NP.branches(win)
 		send(s, "T_BranchDelete", { num = num })
 	end)
 	win.npBDelBtn.borderColor = U.THEME.error_red
-	win.npAdminRow = { win.npBNum, win.npBName, win.npBDir, bSave, win.npBDelBtn }
+	win.npAdminRow = { win.npBNum, win.npBName, win.npBDir, win.npXY, bSave, win.npBDelBtn }
 
 	-- Director or admin: staff of a branch.
-	y = y + 40
+	y = y + 72
 	local tAdd, tRem = T("Btn_AddStaff"), T("Btn_RemoveStaff")
 	local wA, wR = U.BtnW(tAdd, 110), U.BtnW(tRem, 110)
 	win.npSNum = U.entry(win, 10, y, 70, "№", 5)
@@ -449,6 +457,7 @@ function NP.renderBranches(win, args)
 		local staff = {}
 		for _, s in ipairs(b.staff or {}) do table.insert(staff, U.RichSafe(s)) end
 		txt = txt .. " <RGB:0.7,0.7,0.7> " .. T("Branch_StaffAre", #staff > 0 and table.concat(staff, ", ") or "-") .. " <LINE> "
+		if args.isStaff then txt = txt .. " <RGB:0.7,0.7,0.7> X Y: " .. U.RichSafe(b.xy or "-") .. " <LINE> " end
 		if b.desk then txt = txt .. " <RGB:1,0.8,0> " .. T("Branch_Desk", b.desk) .. " <LINE> " end
 		txt = txt .. " <RGB:0.3,0.3,0.3> ------------------------------------------------ <LINE> "
 	end
@@ -501,6 +510,9 @@ function NP.desk(win)
 		local txt = T(key)
 		U.label(win, x, y + 4, txt)
 		local lw = tm:MeasureStringX(U.THEME.font, txt) + 8
+		if key == "Edit_Origin" or key == "Edit_Branch" then
+			return DelNP.placeBox(win.mainPanel, x + lw, y, width, 24), x + lw + width + 14
+		end
 		local e = U.entry(win, x + lw, y, width, nil, maxLen)
 		if numeric then e:setOnlyNumbers(true) end
 		return e, x + lw + width + 14
@@ -508,7 +520,7 @@ function NP.desk(win)
 	local y = h - 180
 	local x
 	win.npEdit = {}
-	-- Origin and branch: a branch number or an address, so they get the room.
+	win.npPlaces = nil
 	local function labelW(key) return tm:MeasureStringX(U.THEME.font, T(key)) + 8 end
 	local placeW = math.floor((w - 20 - 3 * 14 - 100 - labelW("Edit_Origin") - labelW("Edit_Branch") - labelW("Edit_Date")) / 2)
 	win.npEdit.origin, x = labelled(10, y, "Edit_Origin", placeW, DelNP.PLACE_MAX)
@@ -523,10 +535,15 @@ function NP.desk(win)
 	win.npEditSave = U.button(win, w - 10 - wSave, y, wSave, tSave, function(s)
 		if not s.npDeskWb then return status(s, T("Err_FindFirst"), false) end
 		local values = {}
-		for _, id in ipairs(DelNP.editOrder) do values[id] = s.npEdit[id]:getInternalText() end
+		for _, id in ipairs(DelNP.editOrder) do
+			local e = s.npEdit[id]
+			if e.ids then values[id] = DelNP.selectedPlace(e)
+			else values[id] = e:getInternalText() end
+		end
 		send(s, "T_Edit", { no = s.npDeskWb.no, values = values })
 	end)
 	NP.fillEdit(win, nil)
+	send(win, "T_Places")
 
 	-- Delivery price: sent with ACCEPTED; changed before payment by its button.
 	y = h - 108
@@ -604,8 +621,14 @@ function NP.fillEdit(win, wb)
 	win.npDeskWb = wb
 	if not win.npEdit then return end
 	for _, id in ipairs(DelNP.editOrder) do
-		win.npEdit[id]:setText(wb and wb[id] or "")
-		win.npEdit[id]:setEditable(wb ~= nil)
+		local e = win.npEdit[id]
+		if e.ids then
+			DelNP.fillPlaces(e, win.npPlaces, wb and wb[id])
+			e:setEnabled(wb ~= nil)
+		else
+			e:setText(wb and wb[id] or "")
+			e:setEditable(wb ~= nil)
+		end
 	end
 	win.npEditSave:setEnable(wb ~= nil)
 	-- Without thousands separators: DelShops.parseAmount reads "," as the decimal point.
@@ -659,7 +682,20 @@ Events.OnServerCommand.Add(function(module, command, args)
 	local win = U.getUI(args.computerId)
 	if not win then return end
 	local p = win.currentPage
-	if command == "T_Home" then
+	if command == "T_Locations" and p == "NP_LOCATIONS" then
+		local rows = {}
+		for _, point in ipairs(args.list or {}) do
+			table.insert(rows, U.RichSafe(DelNP.placeLabel(point)) .. "    X Y: " .. U.RichSafe(point.xy or "-"))
+		end
+		win.npText.text = " <FONT:Code> <RGB:1,1,1> " .. table.concat(rows, " <LINE> ")
+		win.npText:paginate()
+		doneReading(win)
+	elseif command == "T_Places" and p == "NP_DESK" then
+		win.npPlaces = args.list
+		for _, id in ipairs({ "origin", "branch" }) do
+			DelNP.fillPlaces(win.npEdit[id], args.list, win.npDeskWb and win.npDeskWb[id])
+		end
+	elseif command == "T_Home" then
 		win.npRoles = args
 		if p == "NP_HOME" then NP.home(win) end
 	elseif command == "T_Result" then
@@ -678,7 +714,7 @@ end)
 
 ---- registration -------------------------------------------------------------
 
-local PAGES = { NP_HOME = true, NP_REQ = true, NP_TRACK = true, NP_BRANCH = true, NP_DESK = true, NP_PRICES = true, NP_PRICES_EDIT = true }
+local PAGES = { NP_LOCATIONS = true, NP_HOME = true, NP_REQ = true, NP_TRACK = true, NP_BRANCH = true, NP_DESK = true, NP_PRICES = true, NP_PRICES_EDIT = true }
 
 Events.OnGameStart.Add(function()
 	-- Said in console.txt either way: an old Delirium Terminal (before its app

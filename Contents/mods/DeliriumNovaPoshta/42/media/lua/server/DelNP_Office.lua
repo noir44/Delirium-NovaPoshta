@@ -16,7 +16,7 @@ Roles:
 
 Data, all append-only journals in Zomboid/Lua/DelNovaPoshta/ (world ModData
 would roll back with an unsaved world):
-  org.txt       branch    <num> <name> <director> <by> <ms>   create / update
+  org.txt       branch    <num> <name> <director> <by> <ms> [xy]   create / update
                 branchdel <num> <by> <ms>
                 staff     <num> <login> <by> <ms>
                 staffdel  <num> <login> <by> <ms>
@@ -69,9 +69,10 @@ local function loadOrg()
 	DelNP.journalRead(ORG, function(p)
 		local kind, num = p[1], p[2]
 		if not num or not num:match("^%d+$") then return end
-		if kind == "branch" and #p == 6 and tonumber(p[6]) then
+		if kind == "branch" and (#p == 6 or #p == 7) and tonumber(p[6]) then
 			local b = DelNP.branches[num] or { num = num, staff = {} }
 			b.name = p[3]; b.director = p[4] ~= "" and p[4] or nil
+			b.xy = p[7]
 			DelNP.branches[num] = b
 		elseif kind == "branchdel" and #p == 4 and tonumber(p[4]) then
 			DelNP.branches[num] = nil
@@ -222,6 +223,52 @@ end
 
 local handlers = {}
 
+-- SafeHouse.getId embeds coordinates. Keep only the owner in public records.
+local function places(locations)
+	local list, valid = {}, {}
+	for num, b in pairs(org()) do
+		table.insert(list, { id = num, name = b.name, xy = locations and b.xy or nil })
+		valid[num] = true
+	end
+	local houses = SafeHouse.getSafehouseList()
+	for i = 0, houses:size() - 1 do
+		local house = houses:get(i)
+		local owner = house:getOwner()
+		if owner and owner ~= "" then
+			local id = "@" .. owner
+			-- Public list: one entry per owner (the id is the same anyway);
+			-- staff see every safehouse with its own centre.
+			if DelNP.sanitiseInput("origin", id) == id and (locations or not valid[id]) then
+				local point = { id = id }
+				if locations then
+					point.xy = math.floor((house:getX() + house:getX2()) / 2) .. " " ..
+						math.floor((house:getY() + house:getY2()) / 2)
+				end
+				table.insert(list, point)
+				valid[id] = true
+			end
+		end
+	end
+	table.sort(list, function(a, b) return a.id < b.id end)
+	return list, valid
+end
+
+function DelNP.publicPlaces() return (places(false)) end
+
+function DelNP.validPlaces()
+	local _, valid = places(false)
+	return valid
+end
+
+function handlers.T_Places(player, args, cid)
+	reply(player, "T_Places", cid, { list = places(false) })
+end
+
+function handlers.T_Locations(player, args, cid)
+	if not isAnyStaff(player) then return result(player, cid, false, "StaffOnly") end
+	reply(player, "T_Locations", cid, { list = places(true) })
+end
+
 function handlers.T_Home(player, args, cid)
 	local directs, works = rolesOf(who(player))
 	reply(player, "T_Home", cid, { me = who(player), isAdmin = DelNP.isAdmin(player), directs = directs, works = works })
@@ -286,7 +333,7 @@ local function sendRequests(player, cid)
 		if lower(r.user) == me and #mine < 20 then table.insert(mine, requestView(r)) end
 		if staff and (r.status == "open" or #all < 40) then table.insert(all, requestView(r)) end
 	end
-	reply(player, "T_Requests", cid, { mine = mine, all = staff and all or nil, isStaff = staff, branches = branchList() })
+	reply(player, "T_Requests", cid, { mine = mine, all = staff and all or nil, isStaff = staff, branches = places(false) })
 end
 
 function handlers.T_Requests(player, args, cid) sendRequests(player, cid) end
@@ -295,7 +342,9 @@ function handlers.T_ReqCreate(player, args, cid)
 	local branch = clean(args.branch, 5, true)
 	local address = clean(args.address, ADDRESS_MAX)
 	local comment = clean(args.comment, COMMENT_MAX) or ""
-	if not branch or not address then return result(player, cid, false, "ReqFields") end
+	if not branch or branch ~= args.branch or not address or address ~= args.address or not DelNP.validPlaces()[address] then
+		return result(player, cid, false, "ReqFields")
+	end
 	if not org()[branch] then return result(player, cid, false, "NoBranch", branch) end
 	local me = who(player)
 	local open = 0
@@ -338,10 +387,12 @@ local function sendBranches(player, cid)
 	-- Cash desks: shown to the branch's director and to admins only.
 	local list = branchList()
 	local admin = DelNP.isAdmin(player)
+	local staff = isAnyStaff(player)
 	for _, b in ipairs(list) do
+		if staff then b.xy = org()[b.num].xy end
 		if DelNP.moneyEnabled() and (admin or isDirector(who(player), b.num)) then b.desk = DelNP.fmt(DelNP.deskAmount(b.num)) end
 	end
-	reply(player, "T_Branches", cid, { list = list, isAdmin = admin, directs = directs, money = DelNP.moneyEnabled() })
+	reply(player, "T_Branches", cid, { list = list, isAdmin = admin, isStaff = staff, directs = directs, money = DelNP.moneyEnabled() })
 end
 
 function handlers.T_Branches(player, args, cid) sendBranches(player, cid) end
@@ -353,11 +404,21 @@ function handlers.T_BranchSave(player, args, cid)
 	local director = clean(args.director, LOGIN_MAX) or ""
 	if not num or not name then return result(player, cid, false, "BranchFields") end
 	local existed = org()[num] ~= nil
-	if not DelNP.journalAppend(ORG, { "branch", num, name, director, who(player), getTimestampMs() }) then
+	local xy = existed and org()[num].xy or nil
+	local raw = trim(args.xy)
+	if raw == "-" then
+		xy = nil
+	elseif raw ~= "" then
+		local x, y = raw:match("^(-?%d+)%s+(-?%d+)$")
+		if not x or #x > 7 or #y > 7 then return result(player, cid, false, "BadXY") end
+		xy = x .. " " .. y
+	end
+	if not DelNP.journalAppend(ORG, { "branch", num, name, director, who(player), getTimestampMs(), xy }) then
 		return result(player, cid, false, "Failed")
 	end
 	local b = DelNP.branches[num] or { num = num, staff = {} }
 	b.name = name; b.director = director ~= "" and director or nil
+	b.xy = xy
 	DelNP.branches[num] = b
 	print("DelNP: " .. who(player) .. (existed and " updated" or " created") .. " branch " .. num .. " (" .. name .. "), director " .. director)
 	result(player, cid, true, existed and "BranchUpdated" or "BranchCreated", num)
@@ -492,12 +553,13 @@ function handlers.T_Edit(player, args, cid)
 	end
 	local sent = type(args.values) == "table" and args.values or {}
 	local changes = {}
+	local valid = DelNP.validPlaces()
 	for _, id in ipairs(DelNP.editOrder) do
 		if sent[id] ~= nil then
 			local v = DelNP.clean(DelNP.editable[id], sent[id])
 			if not v then return result(player, cid, false, "EditInvalid", id) end
-			if (id == "origin" or id == "branch") and DelNP.isBranchNo(v) and not DelNP.branchExists(v) then
-				return result(player, cid, false, "NoBranch", v)
+			if (id == "origin" or id == "branch") and (sent[id] ~= v or not valid[v]) then
+				return result(player, cid, false, "BadPlace")
 			end
 			if v ~= (wb[id] or "") then table.insert(changes, { id = id, value = v }) end
 		end
