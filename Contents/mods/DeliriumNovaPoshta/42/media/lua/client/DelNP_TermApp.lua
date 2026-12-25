@@ -386,7 +386,7 @@ function NP.branches(win)
 
 	-- Admin: create / update / delete a branch.
 	local y = h - 200
-	win.npBNum = U.entry(win, 10, y, 70, "№", 5)
+	win.npBNum = U.entry(win, 10, y, 70, "#", 5)
 	win.npBNum:setOnlyNumbers(true)
 	local free = w - 10 - 80 - 10 - wS - 10 - wD - 10
 	win.npXY = U.entry(win, 90, y + 32, 180, "X Y", 15)
@@ -415,7 +415,7 @@ function NP.branches(win)
 	y = y + 72
 	local tAdd, tRem = T("Btn_AddStaff"), T("Btn_RemoveStaff")
 	local wA, wR = U.BtnW(tAdd, 110), U.BtnW(tRem, 110)
-	win.npSNum = U.entry(win, 10, y, 70, "№", 5)
+	win.npSNum = U.entry(win, 10, y, 70, "#", 5)
 	win.npSNum:setOnlyNumbers(true)
 	win.npSLogin = U.entry(win, 90, y, w - 120 - wA - wR, T("Branch_StaffLogin"), 40)
 	local bAdd = U.button(win, w - 20 - wA - wR, y, wA, tAdd, function(s)
@@ -430,7 +430,7 @@ function NP.branches(win)
 	y = y + 40
 	local tPay = T("Btn_Payout")
 	local wPo = U.BtnW(tPay, 120)
-	win.npPNum = U.entry(win, 10, y, 70, "№", 5)
+	win.npPNum = U.entry(win, 10, y, 70, "#", 5)
 	win.npPNum:setOnlyNumbers(true)
 	win.npPAmount = U.entry(win, 90, y, 110, T("Branch_Amount"), 12)
 	win.npPAccount = U.entry(win, 210, y, w - 230 - wPo, T("Branch_Account"), 40)
@@ -559,7 +559,7 @@ function NP.desk(win)
 	y = h - 70
 	U.label(win, 10, y + 4, T("Desk_Branch"))
 	local lw = getTextManager():MeasureStringX(U.THEME.font, T("Desk_Branch")) + 16
-	win.npDeskBranch = U.entry(win, 10 + lw, y, 70, "№", 5)
+	win.npDeskBranch = U.entry(win, 10 + lw, y, 70, "#", 5)
 	win.npDeskBranch:setOnlyNumbers(true)
 	local works = win.npRoles and win.npRoles.works or {}
 	if works[1] then win.npDeskBranch:setText(works[1]) end
